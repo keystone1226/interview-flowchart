@@ -345,18 +345,20 @@ function toggleRecording() {
 }
 
 function startRecording() {
-  if (!ws || ws.readyState !== WebSocket.OPEN) {
-    alert('먼저 세션에 연결하세요.');
-    return;
-  }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
     // FigJam plugin iframe does not support Web Speech API.
     // Open the recording web app in the system browser with the session pre-filled.
+    // This works even without an active session — the user can connect inside the browser app.
     const serverUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
     const httpBase  = wsToHttp(serverUrl);
     const appUrl    = sessionId ? `${httpBase}/app?session=${sessionId}` : `${httpBase}/app`;
     parent.postMessage({ pluginMessage: { type: 'OPEN_EXTERNAL', url: appUrl } }, '*');
+    return;
+  }
+
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    alert('먼저 세션에 연결하세요.');
     return;
   }
 
