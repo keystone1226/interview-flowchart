@@ -6,7 +6,7 @@
   "ui": "ui.html",
   "editorType": ["figjam"],
   "networkAccess": {
-    "allowedDomains": [],
+    "allowedDomains": ["none"],
     "devAllowedDomains": ["http://localhost:8000", "ws://localhost:8000"]
   }
 }
