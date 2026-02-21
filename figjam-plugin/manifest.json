@@ -6,11 +6,8 @@
   "ui": "ui.html",
   "editorType": ["figjam"],
   "networkAccess": {
-    "allowedDomains": [
-      "http://localhost:8000",
-      "ws://localhost:8000",
-      "https://*",
-      "wss://*"
-    ]
+    "allowedDomains": ["https://*", "wss://*"],
+    "devAllowedDomains": ["http://localhost:8000", "ws://localhost:8000"],
+    "reasoning": "Connects to a local or remote backend server for real-time interview transcription and flowchart generation."
   }
 }
