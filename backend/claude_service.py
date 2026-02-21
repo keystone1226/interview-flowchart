@@ -50,28 +50,26 @@ async def extract_flowchart(transcript: list, current_flowchart: dict) -> dict:
     """Call Claude to extract/update flowchart from interview transcript."""
     transcript_text = "\n".join(
         f"{item['role'].upper()}: {item['text']}"
-        for item in transcript[-40:]  # last 40 utterances for context
+        for item in transcript[-20:]  # last 20 utterances for context
     )
-    current_state = json.dumps(current_flowchart, ensure_ascii=False, indent=2)
+    current_state = json.dumps(current_flowchart, ensure_ascii=False)
 
     user_message = (
-        f"Current flowchart state:\n{current_state}\n\n"
-        f"Interview transcript:\n{transcript_text}\n\n"
-        "Update the flowchart based on the latest information and return complete JSON only."
+        f"Current flowchart:\n{current_state}\n\n"
+        f"Transcript:\n{transcript_text}\n\n"
+        "Return updated flowchart JSON only."
     )
 
     try:
-        async with client.messages.stream(
-            model="claude-opus-4-6",
-            max_tokens=4096,
-            thinking={"type": "adaptive"},
+        response = await client.messages.create(
+            model="claude-haiku-4-5-20251001",
+            max_tokens=1024,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": user_message}],
-        ) as stream:
-            final_message = await stream.get_final_message()
+        )
 
         text_content = next(
-            (block.text for block in final_message.content if block.type == "text"),
+            (block.text for block in response.content if block.type == "text"),
             None,
         )
         if not text_content:
