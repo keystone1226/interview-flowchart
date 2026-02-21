@@ -581,8 +581,7 @@ function computeLayout(nodes, edges) {
     (adj[cur] || []).forEach(next => {
       level[next] = Math.max(level[next] ?? 0, (level[cur] ?? 0) + 1);
       inDeg[next]--;
-      if (inDeg[next] <= 0 && !(next in level)) {
-        level[next] = (level[cur] ?? 0) + 1;
+      if (inDeg[next] <= 0) {
         queue.push(next);
       }
     });
