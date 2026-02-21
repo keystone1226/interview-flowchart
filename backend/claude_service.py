@@ -60,6 +60,8 @@ async def extract_flowchart(transcript: list, current_flowchart: dict) -> dict:
         "Return updated flowchart JSON only."
     )
 
+    print(f"[claude] Calling API — transcript lines: {len(transcript)}, current nodes: {len(current_flowchart.get('nodes', []))}")
+
     try:
         response = await client.messages.create(
             model="claude-haiku-4-5-20251001",
@@ -72,7 +74,10 @@ async def extract_flowchart(transcript: list, current_flowchart: dict) -> dict:
             (block.text for block in response.content if block.type == "text"),
             None,
         )
+        print(f"[claude] Raw response: {text_content!r}")
+
         if not text_content:
+            print("[claude] No text content in response")
             return current_flowchart
 
         # Extract JSON object from response (Claude might include surrounding text)
@@ -82,13 +87,18 @@ async def extract_flowchart(transcript: list, current_flowchart: dict) -> dict:
             if isinstance(parsed.get("nodes"), list) and isinstance(
                 parsed.get("edges"), list
             ):
+                print(f"[claude] OK — nodes: {len(parsed['nodes'])}, edges: {len(parsed['edges'])}")
                 return parsed
+            else:
+                print(f"[claude] Parsed JSON missing nodes/edges: {parsed}")
+        else:
+            print(f"[claude] No JSON object found in response")
 
         return current_flowchart
 
     except json.JSONDecodeError as e:
-        print(f"[claude_service] JSON parse error: {e}")
+        print(f"[claude] JSON parse error: {e}")
         return current_flowchart
     except Exception as e:
-        print(f"[claude_service] API error: {e}")
+        print(f"[claude] API error ({type(e).__name__}): {e}")
         return current_flowchart
