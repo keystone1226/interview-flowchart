@@ -215,10 +215,10 @@ function computeLayout(nodes, edges) {
   while (qi < queue.length) {
     const cur = queue[qi++];
     (adj[cur] || []).forEach(next => {
-      level[next] = Math.max(level[next] ?? 0, (level[cur] ?? 0) + 1);
+      level[next] = Math.max(level[next] !== undefined ? level[next] : 0, (level[cur] !== undefined ? level[cur] : 0) + 1);
       inDeg[next]--;
       if (inDeg[next] <= 0 && !(next in level)) {
-        level[next] = (level[cur] ?? 0) + 1;
+        level[next] = (level[cur] !== undefined ? level[cur] : 0) + 1;
         queue.push(next);
       }
     });
@@ -229,7 +229,7 @@ function computeLayout(nodes, edges) {
   // Group by level
   const byLevel = {};
   nodes.forEach(n => {
-    const lvl = level[n.id] ?? 0;
+    const lvl = level[n.id] !== undefined ? level[n.id] : 0;
     if (!byLevel[lvl]) byLevel[lvl] = [];
     byLevel[lvl].push(n);
   });
