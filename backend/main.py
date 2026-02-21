@@ -8,11 +8,13 @@ FastAPI WebSocket server that:
    (web app preview + FigJam plugin)
 """
 
+import os
 import uuid
 from typing import Dict, Set
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from claude_service import extract_flowchart
 
@@ -29,6 +31,15 @@ app.add_middleware(
 sessions: Dict[str, Dict] = {}
 # Active WebSocket connections per session
 connections: Dict[str, Set[WebSocket]] = {}
+
+
+_WEB_APP_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web-app', 'index.html')
+
+
+@app.get("/app")
+async def serve_recording_app():
+    """Serve the standalone recording web app (used by FigJam plugin via openExternal)."""
+    return FileResponse(_WEB_APP_PATH, media_type='text/html')
 
 
 @app.get("/session")

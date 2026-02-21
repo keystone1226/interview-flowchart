@@ -201,7 +201,7 @@
   </div>
 
   <!-- Recording -->
-  <div class="record-row">
+  <div class="record-row" id="recordRow">
     <button class="record-btn" id="recordBtn" onclick="toggleRecording()" title="녹음 시작/중지">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
         <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
@@ -224,6 +224,13 @@
     </select>
 
     <button class="danger" onclick="clearSession()" style="margin-left:auto">초기화</button>
+  </div>
+
+  <!-- Fallback notice shown when SpeechRecognition is unavailable -->
+  <div id="micNotice" style="display:none; background:#1c1a10; border:1px solid #78600a; border-radius:6px; padding:8px 10px; font-size:11px; color:#d4a017; line-height:1.5;">
+    ⚠️ FigJam 플러그인 환경에서는 마이크가 직접 지원되지 않습니다.<br/>
+    🎙 버튼을 클릭하면 브라우저에서 <strong>녹음 앱</strong>이 열립니다.<br/>
+    세션 ID가 자동으로 전달되어 FigJam과 실시간으로 동기화됩니다.
   </div>
 </div>
 
@@ -344,7 +351,12 @@ function startRecording() {
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) {
-    alert('이 환경은 음성 인식을 지원하지 않습니다. Chrome을 사용해주세요.');
+    // FigJam plugin iframe does not support Web Speech API.
+    // Open the recording web app in the system browser with the session pre-filled.
+    const serverUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
+    const httpBase  = wsToHttp(serverUrl);
+    const appUrl    = sessionId ? `${httpBase}/app?session=${sessionId}` : `${httpBase}/app`;
+    parent.postMessage({ pluginMessage: { type: 'OPEN_EXTERNAL', url: appUrl } }, '*');
     return;
   }
 
@@ -482,6 +494,17 @@ function wsToHttp(url) {
 document.getElementById('sessionId').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') connectSession();
 });
+
+// Detect SpeechRecognition support and show notice if unavailable
+(function detectMicSupport() {
+  const hasSR = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  if (!hasSR) {
+    document.getElementById('micNotice').style.display = 'block';
+    const btn = document.getElementById('recordBtn');
+    btn.title = '브라우저에서 녹음 앱 열기';
+    btn.style.borderColor = '#78600a';
+  }
+})();
 </script>
 </body>
 </html>

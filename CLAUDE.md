@@ -76,6 +76,7 @@ uvicorn main:app --reload --port 8000
 | 엔드포인트 | 설명 |
 |-----------|------|
 | `GET /session` | 새 세션 생성 (8자리 ID 반환) |
+| `GET /app` | 녹음 웹앱(`web-app/index.html`) 서빙 — `?session=xxx` 파라미터로 자동 연결 |
 | `WS /ws/{session_id}` | WebSocket 연결 — transcript 수신, flowchart 브로드캐스트 |
 
 ### WebSocket 메시지 형식
@@ -155,6 +156,23 @@ const DEC_SIZE = 110;   // decision 다이아몬드 크기
 const V_GAP    = 70;    // 수직 간격
 const H_GAP    = 80;    // 수평 간격
 ```
+
+---
+
+### 3. FigJam 플러그인 — 마이크 미지원 (SpeechRecognition)
+- **증상**: FigJam 플러그인 패널에서 마이크 버튼을 눌러도 음성 인식이 동작하지 않음
+- **원인**: FigJam 플러그인 UI는 샌드박스 iframe으로 실행되며, `window.SpeechRecognition` / `window.webkitSpeechRecognition`이 노출되지 않음. `getUserMedia` (저수준 마이크 접근)는 동작하지만 고수준 음성 인식 API는 차단됨.
+- **해결**: 마이크 버튼 클릭 시 `figma.openExternal()`로 시스템 브라우저에서 녹음 앱을 열도록 변경 (commit: 아래)
+  - `backend/main.py`에 `GET /app` 엔드포인트 추가 → `web-app/index.html` 서빙
+  - `web-app/index.html`에 URL 파라미터 `?session=xxx` 자동 읽기 추가 (세션 자동 연결)
+  - `code.js`에 `OPEN_EXTERNAL` 메시지 핸들러 추가 → `figma.openExternal(url)` 호출
+  - `ui.html` 로드 시 `SpeechRecognition` 유무 감지 → 미지원 시 안내 문구 + 버튼 색상 변경
+
+**현재 사용 흐름 (FigJam 플러그인)**:
+1. FigJam 플러그인에서 세션 생성 또는 ID 입력 후 연결
+2. 🎙 버튼 클릭 → 브라우저에서 `http://localhost:8000/app?session=xxx` 자동 열림
+3. 브라우저에서 녹음 진행 → 전사 → 백엔드로 전송
+4. 백엔드가 Claude로 순서도 생성 → FigJam 플러그인에 broadcast → 캔버스 드로잉
 
 ---
 

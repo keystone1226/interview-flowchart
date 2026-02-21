@@ -716,6 +716,18 @@ function escapeHtml(s) {
 function escapeXml(s) {
   return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 }
+
+// ─────────────────────────────────────────────
+// Auto-connect from URL params (?session=xxx)
+// ─────────────────────────────────────────────
+window.addEventListener('load', () => {
+  const params = new URLSearchParams(window.location.search);
+  const sid = params.get('session');
+  if (sid) {
+    document.getElementById('sessionInput').value = sid;
+    joinSession();
+  }
+});
 </script>
 </body>
 </html>

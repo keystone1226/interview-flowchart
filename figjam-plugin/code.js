@@ -28,6 +28,8 @@ figma.ui.onmessage = async (msg) => {
     await updateFlowchart(msg.flowchart);
   } else if (msg.type === 'CLEAR') {
     clearAll();
+  } else if (msg.type === 'OPEN_EXTERNAL') {
+    figma.openExternal(msg.url);
   } else if (msg.type === 'CLOSE') {
     figma.closePlugin();
   }
