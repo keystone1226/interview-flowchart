@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>인터뷰 순서도 생성기</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #0f1117;
+      color: #e1e4e8;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-shrink: 0;
+    }
+    header h1 { font-size: 18px; font-weight: 600; color: #58a6ff; }
+
+    .session-badge {
+      background: #1f2937;
+      border: 1px solid #374151;
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-size: 13px;
+      color: #9ca3af;
+    }
+    .session-badge span { color: #f59e0b; font-weight: 600; font-family: monospace; }
+
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: #6b7280;
+      transition: background 0.3s;
+    }
+    .status-dot.connected { background: #10b981; }
+    .status-dot.processing { background: #f59e0b; animation: pulse 1s infinite; }
+
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+    .main {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    /* ── Left panel: controls + transcript ── */
+    .left-panel {
+      display: flex;
+      flex-direction: column;
+      border-right: 1px solid #30363d;
+      overflow: hidden;
+    }
+
+    .controls {
+      padding: 16px 20px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex-shrink: 0;
+    }
+
+    .session-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .session-row input {
+      flex: 1;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 6px 10px;
+      color: #e1e4e8;
+      font-size: 13px;
+      font-family: monospace;
+    }
+    .btn {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e1e4e8;
+      padding: 6px 14px;
+      cursor: pointer;
+      font-size: 13px;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #30363d; }
+    .btn.primary { background: #1f6feb; border-color: #1f6feb; }
+    .btn.primary:hover { background: #388bfd; }
+    .btn.danger { background: #6e3535; border-color: #6e3535; }
+    .btn.danger:hover { background: #b91c1c; }
+
+    .record-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .record-btn {
+      width: 52px; height: 52px;
+      border-radius: 50%;
+      border: 3px solid #30363d;
+      background: #1f2937;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+    .record-btn:hover { border-color: #58a6ff; }
+    .record-btn.recording { border-color: #ef4444; background: #3f0f0f; animation: pulse 1.5s infinite; }
+    .record-btn svg { width: 24px; height: 24px; }
+
+    .role-toggle {
+      display: flex;
+      gap: 4px;
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      padding: 3px;
+    }
+    .role-btn {
+      padding: 4px 12px;
+      border-radius: 4px;
+      border: none;
+      background: transparent;
+      color: #6b7280;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.2s;
+    }
+    .role-btn.active { background: #1f6feb; color: white; }
+
+    .lang-select {
+      background: #0d1117;
+      border: 1px solid #30363d;
+      border-radius: 6px;
+      color: #e1e4e8;
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+
+    .hint {
+      font-size: 11px;
+      color: #6b7280;
+    }
+
+    .transcript-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .utterance {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .utterance .role-tag {
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .utterance.interviewer .role-tag { color: #58a6ff; }
+    .utterance.interviewee .role-tag { color: #3fb950; }
+    .utterance .text {
+      font-size: 14px;
+      line-height: 1.5;
+      color: #c9d1d9;
+    }
+
+    .interim-text {
+      font-size: 14px;
+      color: #6b7280;
+      font-style: italic;
+      padding: 4px 0;
+    }
+
+    /* ── Right panel: flowchart ── */
+    .right-panel {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .panel-header {
+      padding: 12px 20px;
+      background: #161b22;
+      border-bottom: 1px solid #30363d;
+      font-size: 13px;
+      font-weight: 600;
+      color: #8b949e;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-shrink: 0;
+    }
+
+    .flowchart-container {
+      flex: 1;
+      overflow: auto;
+      padding: 20px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .flowchart-empty {
+      color: #484f58;
+      font-size: 14px;
+      text-align: center;
+      padding-top: 60px;
+    }
+
+    svg.flowchart { overflow: visible; }
+
+    /* node styles embedded in SVG via class */
+    .node-start rect, .node-end rect { rx: 30; }
+
+    .legend {
+      display: flex;
+      gap: 16px;
+      font-size: 11px;
+      color: #6b7280;
+    }
+    .legend-item { display: flex; align-items: center; gap: 4px; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🎙 인터뷰 순서도 생성기</h1>
+  <div class="session-badge">세션: <span id="sessionId">—</span></div>
+  <div class="status-dot" id="statusDot" title="연결 상태"></div>
+  <div style="margin-left:auto;font-size:12px;color:#6b7280" id="statusText">연결 안 됨</div>
+</header>
+
+<div class="main">
+  <!-- Left: interview panel -->
+  <div class="left-panel">
+    <div class="controls">
+      <!-- Session management -->
+      <div class="session-row">
+        <input id="sessionInput" type="text" placeholder="세션 ID 입력 (또는 새로 생성)" maxlength="8" />
+        <button class="btn primary" onclick="joinSession()">연결</button>
+        <button class="btn" onclick="newSession()">새 세션</button>
+      </div>
+
+      <!-- Recording controls -->
+      <div class="record-row">
+        <button class="record-btn" id="recordBtn" onclick="toggleRecording()" title="녹음 시작/중지">
+          <!-- Mic icon -->
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" y1="19" x2="12" y2="23"/>
+            <line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
+
+        <div class="role-toggle">
+          <button class="role-btn active" id="roleInterviewee" onclick="setRole('interviewee')">인터뷰이</button>
+          <button class="role-btn" id="roleInterviewer" onclick="setRole('interviewer')">인터뷰어</button>
+        </div>
+
+        <select class="lang-select" id="langSelect">
+          <option value="ko-KR">한국어</option>
+          <option value="en-US">English</option>
+          <option value="ja-JP">日本語</option>
+          <option value="zh-CN">中文</option>
+        </select>
+
+        <button class="btn danger" onclick="clearSession()" style="margin-left:auto">초기화</button>
+      </div>
+
+      <div class="hint">💡 녹음 버튼을 누르고 프로세스를 설명하면 FigJam에 실시간으로 순서도가 그려집니다.</div>
+    </div>
+
+    <!-- Transcript -->
+    <div class="transcript-area" id="transcriptArea">
+      <div style="color:#484f58;font-size:13px;text-align:center;padding-top:40px">
+        세션을 시작하고 녹음 버튼을 누르세요
+      </div>
+    </div>
+  </div>
+
+  <!-- Right: flowchart preview -->
+  <div class="right-panel">
+    <div class="panel-header">
+      <span>순서도 미리보기</span>
+      <div class="legend">
+        <div class="legend-item"><div class="legend-dot" style="background:#4CAF50"></div> 시작</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#2196F3"></div> 처리</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#FF9800"></div> 결정</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#f44336"></div> 종료</div>
+      </div>
+    </div>
+    <div class="flowchart-container" id="flowchartContainer">
+      <div class="flowchart-empty">순서도가 여기에 표시됩니다</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────
+// Configuration
+// ─────────────────────────────────────────────
+const BACKEND_HTTP = 'http://localhost:8000';
+const BACKEND_WS   = 'ws://localhost:8000';
+
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+let ws = null;
+let currentRole = 'interviewee';
+let recognition = null;
+let isRecording = false;
+let sessionId = null;
+let currentFlowchart = { nodes: [], edges: [] };
+let interimContainer = null;
+
+// ─────────────────────────────────────────────
+// Session management
+// ─────────────────────────────────────────────
+async function newSession() {
+  try {
+    const res = await fetch(`${BACKEND_HTTP}/session`);
+    const data = await res.json();
+    document.getElementById('sessionInput').value = data.session_id;
+    joinSession();
+  } catch (e) {
+    alert('백엔드에 연결할 수 없습니다. 서버가 실행 중인지 확인하세요.\n' + e.message);
+  }
+}
+
+function joinSession() {
+  const id = document.getElementById('sessionInput').value.trim();
+  if (!id) { alert('세션 ID를 입력하세요.'); return; }
+  if (ws) ws.close();
+  sessionId = id;
+  document.getElementById('sessionId').textContent = id;
+  connectWebSocket(id);
+}
+
+function connectWebSocket(id) {
+  setStatus('connecting');
+  ws = new WebSocket(`${BACKEND_WS}/ws/${id}`);
+
+  ws.onopen = () => {
+    setStatus('connected');
+    clearTranscript();
+  };
+
+  ws.onmessage = (event) => {
+    const msg = JSON.parse(event.data);
+    if (msg.type === 'flowchart_update') {
+      currentFlowchart = msg.data;
+      renderFlowchart(msg.data);
+    } else if (msg.type === 'processing') {
+      setStatus('processing');
+    }
+  };
+
+  ws.onerror = () => setStatus('error');
+
+  ws.onclose = () => {
+    setStatus('disconnected');
+    setTimeout(() => {
+      if (sessionId) connectWebSocket(sessionId);
+    }, 3000);
+  };
+}
+
+function clearSession() {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'clear' }));
+  clearTranscript();
+}
+
+// ─────────────────────────────────────────────
+// Status
+// ─────────────────────────────────────────────
+function setStatus(state) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-dot';
+  const map = {
+    connected:    ['connected',  '연결됨'],
+    processing:   ['processing', 'AI 처리 중...'],
+    connecting:   ['',           '연결 중...'],
+    disconnected: ['',           '재연결 중...'],
+    error:        ['',           '연결 오류'],
+  };
+  const [cls, label] = map[state] || ['', state];
+  if (cls) dot.classList.add(cls);
+  txt.textContent = label;
+  if (state === 'processing') setTimeout(() => setStatus('connected'), 8000);
+}
+
+// ─────────────────────────────────────────────
+// Role toggle
+// ─────────────────────────────────────────────
+function setRole(role) {
+  currentRole = role;
+  document.getElementById('roleInterviewee').classList.toggle('active', role === 'interviewee');
+  document.getElementById('roleInterviewer').classList.toggle('active', role === 'interviewer');
+}
+
+// ─────────────────────────────────────────────
+// Speech recognition
+// ─────────────────────────────────────────────
+function toggleRecording() {
+  if (isRecording) {
+    stopRecording();
+  } else {
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      alert('먼저 세션에 연결하세요.');
+      return;
+    }
+    startRecording();
+  }
+}
+
+function startRecording() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) {
+    alert('이 브라우저는 음성 인식을 지원하지 않습니다. Chrome을 사용해주세요.');
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  recognition.lang = document.getElementById('langSelect').value;
+
+  recognition.onresult = (event) => {
+    let interim = '';
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const result = event.results[i];
+      if (result.isFinal) {
+        const text = result[0].transcript.trim();
+        if (text) sendTranscript(text);
+        removeInterim();
+      } else {
+        interim += result[0].transcript;
+      }
+    }
+    if (interim) showInterim(interim);
+  };
+
+  recognition.onerror = (e) => {
+    console.error('Speech recognition error:', e.error);
+    if (e.error !== 'aborted') stopRecording();
+  };
+
+  recognition.onend = () => {
+    if (isRecording) recognition.start(); // auto-restart
+  };
+
+  recognition.start();
+  isRecording = true;
+  document.getElementById('recordBtn').classList.add('recording');
+}
+
+function stopRecording() {
+  if (recognition) {
+    recognition.abort();
+    recognition = null;
+  }
+  isRecording = false;
+  removeInterim();
+  document.getElementById('recordBtn').classList.remove('recording');
+}
+
+function sendTranscript(text) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'transcript', text, role: currentRole }));
+  addUtterance(currentRole, text);
+  setStatus('processing');
+}
+
+// ─────────────────────────────────────────────
+// Transcript display
+// ─────────────────────────────────────────────
+function addUtterance(role, text) {
+  const area = document.getElementById('transcriptArea');
+  // Remove empty state message
+  const empty = area.querySelector('div[style]');
+  if (empty) empty.remove();
+
+  const div = document.createElement('div');
+  div.className = `utterance ${role}`;
+  div.innerHTML = `
+    <div class="role-tag">${role === 'interviewer' ? '인터뷰어' : '인터뷰이'}</div>
+    <div class="text">${escapeHtml(text)}</div>
+  `;
+  area.appendChild(div);
+  area.scrollTop = area.scrollHeight;
+}
+
+function showInterim(text) {
+  if (!interimContainer) {
+    interimContainer = document.createElement('div');
+    interimContainer.className = 'interim-text';
+    document.getElementById('transcriptArea').appendChild(interimContainer);
+  }
+  interimContainer.textContent = text;
+  document.getElementById('transcriptArea').scrollTop = 99999;
+}
+
+function removeInterim() {
+  if (interimContainer) {
+    interimContainer.remove();
+    interimContainer = null;
+  }
+}
+
+function clearTranscript() {
+  const area = document.getElementById('transcriptArea');
+  area.innerHTML = '<div style="color:#484f58;font-size:13px;text-align:center;padding-top:40px">세션 시작됨. 녹음 버튼을 누르세요.</div>';
+  interimContainer = null;
+}
+
+// ─────────────────────────────────────────────
+// Flowchart SVG renderer
+// ─────────────────────────────────────────────
+const NODE_W = 180;
+const NODE_H = 64;
+const DIAMOND = 88; // size of decision diamond
+const V_GAP   = 52;
+const H_GAP   = 60;
+
+const NODE_COLORS = {
+  start:    '#4CAF50',
+  end:      '#f44336',
+  process:  '#2196F3',
+  decision: '#FF9800',
+};
+
+function computeLayout(nodes, edges) {
+  if (!nodes.length) return {};
+
+  // Build adjacency + in-degree
+  const adj = {}, inDeg = {};
+  nodes.forEach(n => { adj[n.id] = []; inDeg[n.id] = 0; });
+  edges.forEach(e => {
+    if (adj[e.from]) adj[e.from].push(e.to);
+    if (e.to in inDeg) inDeg[e.to]++;
+    else inDeg[e.to] = 0; // handle dangling edge targets
+  });
+
+  // Kahn's BFS — assign levels
+  const level = {};
+  const queue = nodes.filter(n => inDeg[n.id] === 0).map(n => n.id);
+  queue.forEach(id => (level[id] = 0));
+
+  let qi = 0;
+  while (qi < queue.length) {
+    const cur = queue[qi++];
+    (adj[cur] || []).forEach(next => {
+      level[next] = Math.max(level[next] ?? 0, (level[cur] ?? 0) + 1);
+      inDeg[next]--;
+      if (inDeg[next] <= 0 && !(next in level)) {
+        level[next] = (level[cur] ?? 0) + 1;
+        queue.push(next);
+      }
+    });
+  }
+  // Nodes not reached by BFS (cycles)
+  nodes.forEach(n => { if (!(n.id in level)) level[n.id] = 0; });
+
+  // Group by level
+  const byLevel = {};
+  nodes.forEach(n => {
+    const lvl = level[n.id] ?? 0;
+    if (!byLevel[lvl]) byLevel[lvl] = [];
+    byLevel[lvl].push(n);
+  });
+
+  const positions = {};
+  let y = 20;
+  const sortedLevels = Object.keys(byLevel).map(Number).sort((a, b) => a - b);
+
+  sortedLevels.forEach(lvl => {
+    const grp = byLevel[lvl];
+    const totalW = grp.length * NODE_W + (grp.length - 1) * H_GAP;
+    const startX = Math.max(20, 200 - totalW / 2);
+    let x = startX;
+
+    grp.forEach(n => {
+      const h = n.type === 'decision' ? DIAMOND : NODE_H;
+      positions[n.id] = { x, y, w: NODE_W, h };
+      x += NODE_W + H_GAP;
+    });
+
+    const maxH = Math.max(...grp.map(n => n.type === 'decision' ? DIAMOND : NODE_H));
+    y += maxH + V_GAP;
+  });
+
+  return positions;
+}
+
+function renderFlowchart(flowchart) {
+  const container = document.getElementById('flowchartContainer');
+  if (!flowchart.nodes.length) {
+    container.innerHTML = '<div class="flowchart-empty">순서도가 여기에 표시됩니다</div>';
+    return;
+  }
+
+  const positions = computeLayout(flowchart.nodes, flowchart.edges);
+
+  // Canvas size
+  const allX = Object.values(positions).map(p => p.x + p.w);
+  const allY = Object.values(positions).map(p => p.y + p.h);
+  const svgW = Math.max(400, Math.max(...allX) + 40);
+  const svgH = Math.max(200, Math.max(...allY) + 40);
+
+  let svg = `<svg class="flowchart" width="${svgW}" height="${svgH}" viewBox="0 0 ${svgW} ${svgH}" xmlns="http://www.w3.org/2000/svg">`;
+
+  // Arrow marker
+  svg += `<defs>
+    <marker id="arrow" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+      <polygon points="0 0, 10 3.5, 0 7" fill="#6b7280"/>
+    </marker>
+  </defs>`;
+
+  // Draw edges first (behind nodes)
+  flowchart.edges.forEach(edge => {
+    const from = positions[edge.from];
+    const to   = positions[edge.to];
+    if (!from || !to) return;
+
+    const x1 = from.x + from.w / 2;
+    const y1 = from.y + from.h;
+    const x2 = to.x + to.w / 2;
+    const y2 = to.y;
+    const midY = (y1 + y2) / 2;
+
+    svg += `<path d="M${x1},${y1} C${x1},${midY} ${x2},${midY} ${x2},${y2}"
+      fill="none" stroke="#6b7280" stroke-width="2" marker-end="url(#arrow)"/>`;
+
+    if (edge.label) {
+      svg += `<text x="${(x1 + x2) / 2}" y="${midY}" text-anchor="middle"
+        font-size="11" fill="#9ca3af" dy="-4">${escapeXml(edge.label)}</text>`;
+    }
+  });
+
+  // Draw nodes
+  flowchart.nodes.forEach(node => {
+    const pos = positions[node.id];
+    if (!pos) return;
+    const color = NODE_COLORS[node.type] || NODE_COLORS.process;
+    const cx = pos.x + pos.w / 2;
+    const cy = pos.y + pos.h / 2;
+
+    if (node.type === 'decision') {
+      const half = DIAMOND / 2;
+      svg += `<polygon points="${cx},${cy - half} ${cx + half},${cy} ${cx},${cy + half} ${cx - half},${cy}"
+        fill="${color}" stroke="rgba(255,255,255,0.2)" stroke-width="2"/>`;
+    } else {
+      const rx = (node.type === 'start' || node.type === 'end') ? 32 : 6;
+      svg += `<rect x="${pos.x}" y="${pos.y}" width="${pos.w}" height="${pos.h}"
+        rx="${rx}" fill="${color}" stroke="rgba(255,255,255,0.15)" stroke-width="1.5"/>`;
+    }
+
+    // Label (word-wrap at 20 chars)
+    const words = node.label.split(' ');
+    const lines = [];
+    let line = '';
+    words.forEach(w => {
+      if ((line + ' ' + w).trim().length > 20 && line) {
+        lines.push(line.trim()); line = w;
+      } else { line += ' ' + w; }
+    });
+    if (line) lines.push(line.trim());
+
+    const lineH = 15;
+    const startY = cy - ((lines.length - 1) * lineH) / 2;
+    lines.forEach((l, i) => {
+      svg += `<text x="${cx}" y="${startY + i * lineH}" text-anchor="middle"
+        dominant-baseline="middle" font-size="13" font-weight="500" fill="white">${escapeXml(l)}</text>`;
+    });
+  });
+
+  svg += '</svg>';
+  container.innerHTML = svg;
+}
+
+// ─────────────────────────────────────────────
+// Utilities
+// ─────────────────────────────────────────────
+function escapeHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function escapeXml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "Interview Flowchart",
+  "id": "interview-flowchart-live-001",
+  "api": "1.0.0",
+  "main": "code.js",
+  "ui": "ui.html",
+  "editorType": ["figjam"],
+  "networkAccess": {
+    "allowedDomains": [
+      "http://localhost:8000",
+      "ws://localhost:8000",
+      "https://*",
+      "wss://*"
+    ]
+  }
+}
