@@ -354,16 +354,21 @@ async function newSession() {
   }
 }
 
+let reconnectTimer = null;
+
 function joinSession() {
   const id = document.getElementById('sessionInput').value.trim();
   if (!id) { alert('세션 ID를 입력하세요.'); return; }
-  if (ws) ws.close();
+  // Nullify onclose BEFORE closing so it doesn't schedule another reconnect.
+  if (ws) { ws.onclose = null; ws.close(); }
   sessionId = id;
   document.getElementById('sessionId').textContent = id;
   connectWebSocket(id);
 }
 
 function connectWebSocket(id) {
+  // Cancel any pending reconnect so we don't open duplicate connections.
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   setStatus('connecting');
   ws = new WebSocket(`${BACKEND_WS}/ws/${id}`);
 
@@ -386,7 +391,8 @@ function connectWebSocket(id) {
 
   ws.onclose = () => {
     setStatus('disconnected');
-    setTimeout(() => {
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null;
       if (sessionId) connectWebSocket(sessionId);
     }, 3000);
   };

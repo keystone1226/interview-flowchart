@@ -295,7 +295,10 @@ function openWs() {
   const serverUrl = document.getElementById('serverUrl').value.trim().replace(/\/$/, '');
   const url = `${serverUrl}/ws/${sessionId}`;
   setStatus('connecting');
-  if (ws) ws.close();
+  // Cancel any pending reconnect timer before opening a new connection.
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  // Nullify onclose BEFORE closing so it doesn't schedule another reconnect.
+  if (ws) { ws.onclose = null; ws.close(); }
   ws = new WebSocket(url);
 
   ws.onopen = () => {
