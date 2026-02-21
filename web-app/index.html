@@ -448,10 +448,22 @@ function toggleRecording() {
   }
 }
 
-function startRecording() {
+async function startRecording() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
     alert('이 브라우저는 음성 인식을 지원하지 않습니다. Chrome을 사용해주세요.');
+    return;
+  }
+
+  // Explicitly request mic permission via getUserMedia first.
+  // Without this, Chrome shows the permission popup on every recognition.start()
+  // call (including auto-restarts in onend), not just the first one.
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // Stop the tracks immediately — we only needed the permission grant.
+    stream.getTracks().forEach(t => t.stop());
+  } catch (e) {
+    alert('마이크 권한을 허용해주세요.');
     return;
   }
 
