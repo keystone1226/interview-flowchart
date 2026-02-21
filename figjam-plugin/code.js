@@ -6,7 +6,7 @@
 // and creates/updates shapes and connectors on the FigJam canvas.
 // ─────────────────────────────────────────────────────────────────────────────
 
-figma.showUI(__html__, { width: 380, height: 520, title: 'Interview Flowchart' });
+figma.showUI(__html__, { width: 400, height: 620, title: 'Interview Flowchart' });
 
 // Track FigJam nodes by our flowchart ID
 // { flowchartId -> figma node id }
@@ -217,8 +217,7 @@ function computeLayout(nodes, edges) {
     (adj[cur] || []).forEach(next => {
       level[next] = Math.max(level[next] !== undefined ? level[next] : 0, (level[cur] !== undefined ? level[cur] : 0) + 1);
       inDeg[next]--;
-      if (inDeg[next] <= 0 && !(next in level)) {
-        level[next] = (level[cur] !== undefined ? level[cur] : 0) + 1;
+      if (inDeg[next] <= 0) {
         queue.push(next);
       }
     });
