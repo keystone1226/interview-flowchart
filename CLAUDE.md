@@ -6,16 +6,190 @@ This file provides context, conventions, and workflows for AI assistants (Claude
 
 ## Project Overview
 
-This is a **Langflow**-based project. Langflow is a low-code, visual framework for building multi-agent and RAG (Retrieval-Augmented Generation) applications powered by large language models. It provides a drag-and-drop UI for composing flows, along with a Python API for custom component development.
+이 레포는 **FigJam 인터뷰 순서도 생성기** 프로젝트입니다. 음성 인식으로 인터뷰 내용을 실시간으로 받아 Claude AI가 순서도를 생성하고, FigJam 캔버스에 자동으로 그려주는 시스템입니다.
 
-- **Upstream project**: https://github.com/langflow-ai/langflow
-- **Tech stack**: Python (backend/components), TypeScript/React (frontend), FastAPI, SQLModel, PostgreSQL or SQLite
+- **구성**: FastAPI 백엔드 + FigJam 플러그인 (단일 `ui.html` 통합)
+- **AI**: Claude API (`claude-sonnet-4-6`) — 전사 텍스트를 분석해 flowchart JSON 추출
+- **통신**: WebSocket (세션 기반 브로드캐스트) — 백엔드 ↔ FigJam 플러그인 실시간 동기화
+
+> Langflow 관련 섹션(하단)은 이 프로젝트의 향후 확장을 위해 참고용으로 유지합니다.
 
 ---
 
-## Repository Status
+## 실제 파일 구조
 
-This repository is newly initialized. As source files are added, this CLAUDE.md should be updated to reflect the actual structure. The sections below document Langflow conventions that apply to this project.
+```
+.
+├── backend/
+│   ├── main.py              # FastAPI WebSocket 서버 (세션 관리, 브로드캐스트)
+│   ├── claude_service.py    # Claude API 호출 — transcript → flowchart JSON 추출
+│   └── requirements.txt     # Python 의존성
+├── figjam-plugin/
+│   ├── manifest.json        # FigJam 플러그인 메타데이터 (네트워크 허용 도메인 포함)
+│   ├── ui.html              # 플러그인 패널 UI (마이크·전사·세션 관리 통합)
+│   └── code.js              # 플러그인 메인 스레드 — FigJam 캔버스 드로잉
+├── web-app/
+│   └── index.html           # 독립 실행 가능한 폴백 웹앱 (브라우저에서 직접 열기용)
+└── CLAUDE.md
+```
+
+---
+
+## 아키텍처 흐름
+
+```
+[브라우저 마이크]
+      │  Web Speech API (ui.html)
+      ▼
+[FigJam 플러그인 ui.html]
+      │  WebSocket /ws/{session_id}
+      ▼
+[FastAPI 백엔드 :8000]
+      │  Claude API 호출 (claude_service.py)
+      ▼
+[Claude claude-sonnet-4-6]
+      │  flowchart JSON 반환
+      ▼
+[백엔드 → 세션 내 모든 클라이언트 broadcast]
+      │  ws message: { type: "flowchart_update", data: {...} }
+      ▼
+[ui.html] → parent.postMessage → [code.js] → FigJam 캔버스 드로잉
+```
+
+---
+
+## 백엔드 실행
+
+```bash
+cd backend
+pip install -r requirements.txt
+# 또는
+uv pip install -r requirements.txt
+
+# ANTHROPIC_API_KEY 환경변수 필요
+export ANTHROPIC_API_KEY=sk-ant-...
+
+uvicorn main:app --reload --port 8000
+```
+
+### 주요 API 엔드포인트
+| 엔드포인트 | 설명 |
+|-----------|------|
+| `GET /session` | 새 세션 생성 (8자리 ID 반환) |
+| `WS /ws/{session_id}` | WebSocket 연결 — transcript 수신, flowchart 브로드캐스트 |
+
+### WebSocket 메시지 형식
+```json
+// 클라이언트 → 서버
+{ "type": "transcript", "text": "...", "role": "interviewee" }
+{ "type": "clear" }
+
+// 서버 → 클라이언트 (broadcast)
+{ "type": "flowchart_update", "data": { "nodes": [...], "edges": [...] } }
+{ "type": "processing" }
+```
+
+### Flowchart JSON 스키마
+```json
+{
+  "nodes": [
+    { "id": "n1", "type": "start|end|process|decision", "label": "...", "description": "..." }
+  ],
+  "edges": [
+    { "id": "e1", "from": "n1", "to": "n2", "label": "..." }
+  ]
+}
+```
+
+---
+
+## FigJam 플러그인
+
+### 설치 방법
+1. FigJam 열기
+2. 플러그인 메뉴 → "개발 중인 플러그인 가져오기"
+3. `figjam-plugin/manifest.json` 선택
+
+### manifest.json 네트워크 설정
+```json
+{
+  "networkAccess": {
+    "allowedDomains": ["none"],
+    "devAllowedDomains": ["http://localhost:8000", "ws://localhost:8000"]
+  }
+}
+```
+- 프로덕션 배포 시 `allowedDomains`에 실제 도메인 추가 필요
+
+### ui.html — 통합 패널
+`ui.html` 하나에 다음이 모두 통합되어 있습니다:
+- **세션 관리**: 백엔드 URL + 세션 ID 입력, 새 세션 생성, WebSocket 연결/해제
+- **음성 녹음**: Web Speech API (`SpeechRecognition`), 연속 인식, 자동 재시작
+- **역할 전환**: 인터뷰어 / 인터뷰이 토글
+- **언어 선택**: 한국어, English, 日本語, 中文
+- **전사 표시**: 실시간 중간 결과(이탤릭) + 확정 발화 목록
+- **캔버스 제어**: FigJam 캔버스 초기화, 플러그인 닫기
+
+> **중요**: `web-app/index.html`은 별도 브라우저 창으로 여는 폴백용입니다.
+> FigJam 플러그인을 쓸 때는 `ui.html`만 사용하면 됩니다.
+
+### code.js — 캔버스 드로잉
+- `ui.html`로부터 `parent.postMessage`를 통해 `UPDATE_FLOWCHART` 메시지를 수신
+- `computeLayout()` — Kahn's BFS 알고리즘으로 노드 레벨 계산 후 좌표 배치
+- `updateFlowchart()` — `ShapeWithText` (노드) + `Connector` (엣지) 생성/업데이트/삭제
+- `applyNodeStyle()` — 노드 타입별 색상/도형 적용
+
+#### 노드 타입 → 도형/색상
+| 타입 | 도형 | 색상 |
+|------|------|------|
+| `start` | ROUNDED_RECTANGLE | 초록 |
+| `end` | ROUNDED_RECTANGLE | 빨강 |
+| `process` | SQUARE | 파랑 |
+| `decision` | DIAMOND | 주황 |
+
+#### 레이아웃 상수 (`code.js`)
+```js
+const NODE_W   = 220;   // 노드 너비 (px)
+const NODE_H   = 80;    // 노드 높이 (px)
+const DEC_SIZE = 110;   // decision 다이아몬드 크기
+const V_GAP    = 70;    // 수직 간격
+const H_GAP    = 80;    // 수평 간격
+```
+
+---
+
+## 알려진 버그 및 수정 이력
+
+### 1. FigJam 플러그인 JS 엔진 — `??` 연산자 미지원
+- **증상**: `Syntax error: Unexpected token ?` 로그
+- **원인**: FigJam 플러그인 샌드박스가 구버전 JS 엔진 사용 → nullish coalescing(`??`) 미지원
+- **수정**: `a ?? b` → `a !== undefined ? a : b` 로 전부 교체 (commit: `27bc851`)
+
+### 2. BFS 레이아웃 버그 — 순서도가 캔버스에 안 그려짐
+- **증상**: 플러그인 연결되고 메시지는 수신되지만 FigJam에 도형이 나타나지 않음
+- **원인**: `code.js`의 `computeLayout()` BFS에서 `!(next in level)` 가드 버그
+  ```js
+  // 버그: level[next]를 바로 윗줄에서 이미 세팅하므로 조건이 항상 false
+  level[next] = Math.max(...);           // ← 여기서 세팅
+  if (inDeg[next] <= 0 && !(next in level)) {  // ← 항상 false!
+    queue.push(next);                    // ← 절대 실행 안 됨
+  }
+  ```
+  결과: 루트 노드 외 모든 노드가 레벨 0으로 겹쳐서 그려짐
+- **수정**: `&& !(next in level)` 제거. `inDeg` 카운터만으로 중복 방지 (commit: `4bdde76`)
+
+---
+
+## 개발 시 주의사항
+
+- **`??` 사용 금지** (`code.js`): FigJam 샌드박스 JS 엔진 미지원. 항상 `!== undefined ? ... : ...` 사용
+- **`?.` (optional chaining) 사용 여부 미확인**: 동일한 이유로 피하는 것 권장
+- **플러그인 패널 크기**: `figma.showUI(__html__, { width: 400, height: 620 })`으로 고정됨
+- **네트워크 접근**: `manifest.json`의 `devAllowedDomains`에 명시된 도메인만 허용
+- **세션은 인메모리**: 백엔드 재시작 시 모든 세션 데이터 소멸
+- **`clearAll()` 동작**: 플러그인이 생성한 FigJam 노드/엣지만 삭제 (pluginData로 식별)
+
+---
 
 ---
 
@@ -457,4 +631,4 @@ cp .env.example .env
 
 ---
 
-*Last updated: 2026-02-19. Update this file whenever significant architectural changes are made.*
+*Last updated: 2026-02-21. Update this file whenever significant architectural changes are made.*
